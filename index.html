@@ -184,7 +184,7 @@ const $=(s,r=document)=>r.querySelector(s);
 const ABORT=Symbol('abort');
 let token=0;
 let paused=false,slow=true,resumeWaiters=[];
-const SPEED=()=>slow?1.7:1;
+const SPEED=()=>slow?1.35:1;
 const gate=()=>paused?new Promise(r=>resumeWaiters.push(r)):null;
 const wait=ms=>{const t=token;return new Promise((res,rej)=>setTimeout(async()=>{
   while(paused&&t===token)await gate();
@@ -236,7 +236,7 @@ function chooseCard(c){if(!pendingCard||!pendingCard.legal.some(x=>cid(x)===cid(
 function askSuit(){return new Promise((res,rej)=>{pendingSuit={res,rej};setTimeout(()=>kick(),0);G.mine=true;update();});}
 function chooseSuit(s){if(!pendingSuit)return false;const p=pendingSuit;pendingSuit=null;G.mine=false;p.res(s);return true;}
 async function announce(text,{speak=true}={}){G.msg=text;update();if(speak&&V.canSpeak&&V.speakOn){const t=token;await V.say(text);if(t!==token)throw ABORT;}}
-const thinking=()=>wait(1100+rnd(700));
+const thinking=()=>(V.hasClips&&V.canSpeak&&V.speakOn)?wait(250+rnd(250)):wait(1100+rnd(700));
 
 /* ---------- rendering ---------- */
 function showHome(){
@@ -468,7 +468,7 @@ async function runRang(){
 }
 
 /* ---------- voice ---------- */
-const V={deaf:0,deafUntil:0,fail:0,t0:0,starting:false,mode:null,dict:null,tts:null,rec:null,want:false,listening:false,paused:false,speakOn:true,canSpeak:false,ttsKind:null,voice:null,nativeBad:false};
+const V={stall:0,deaf:0,deafUntil:0,fail:0,t0:0,starting:false,mode:null,dict:null,tts:null,rec:null,want:false,listening:false,paused:false,speakOn:true,canSpeak:false,ttsKind:null,voice:null,nativeBad:false};
 const SRc=window.SpeechRecognition||window.webkitSpeechRecognition;
 function norm(s){return String(s).normalize('NFD').toLowerCase().replace(/[\u0A01\u0A02\u0A03\u0A3C\u0A70\u0A71]/g,'').replace(/[੦-੯]/g,d=>'੦੧੨੩੪੫੬੭੮੯'.indexOf(d)).replace(/[.,!?।"'“”‘’]/g,' ').replace(/\s+/g,' ').trim();}
 const mk=o=>Object.entries(o).flatMap(([k,a])=>a.map(w=>[norm(w),+k]));
@@ -519,8 +519,20 @@ function refreshTTS(){
 /* Mic is NOT stopped while the tablet speaks (every stop/start makes Android chime and flicker 'connecting'). We just ignore what it hears. */
 function pauseRec(){V.deaf++;return()=>{V.deaf=Math.max(0,V.deaf-1);V.deafUntil=Date.now()+800;};}
 const CLIP_RATE=1.2;
-function playClip(file){return new Promise(res=>{try{const a=new Audio('clips/'+file);V.cur=a;a.preservesPitch=true;a.playbackRate=CLIP_RATE;
-  const done=()=>{if(V.cur===a)V.cur=null;res();};a.onended=a.onerror=done;a.play().catch(done);setTimeout(done,15000);}catch(e){res();}});}
+function playClip(file){return new Promise(res=>{try{
+  const a=new Audio('clips/'+file);V.cur=a;a.preservesPitch=true;a.playbackRate=CLIP_RATE;
+  let fin=false,started=false,hard=null;
+  const done=ok=>{if(fin)return;fin=true;clearTimeout(t1);clearTimeout(hard);if(V.cur===a)V.cur=null;
+    if(ok)V.stall=0;else if(++V.stall>=2){V.hasClips=false;V.canSpeak=!!V.ttsKind;updateVoiceUI();const h=$('#heard');if(h)h.textContent='ਆਵਾਜ਼ ਅਟਕ ਰਹੀ ਸੀ, ਇਸ ਲਈ ਬੰਦ ਕੀਤੀ।';}
+    res();};
+  /* never wait on a clip that doesn't start within 2.5s, or runs far past its length */
+  const t1=setTimeout(()=>{if(!started)done(false);},2500);
+  a.onplaying=()=>{started=true;clearTimeout(t1);};
+  a.onloadedmetadata=()=>{if(isFinite(a.duration)){clearTimeout(hard);hard=setTimeout(()=>done(true),(a.duration/CLIP_RATE)*1000+1500);}};
+  a.onended=()=>done(true);a.onerror=()=>done(false);
+  hard=setTimeout(()=>done(started),9000);
+  a.play().catch(()=>done(false));
+}catch(e){res();}});}
 V.say=async function(text){
   if(!V.canSpeak)return;
   if(V.hasClips&&window.CLIPS[text]){const resume=pauseRec();await playClip(window.CLIPS[text]);resume();return;}
