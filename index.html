@@ -69,6 +69,7 @@ button{font:inherit;color:inherit}
   <button class="ibtn" id="mic" aria-label="ਮਾਈਕ"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg><span id="micTxt">ਬੋਲੋ</span></button>
 </div>
 <div class="heard" id="heard" aria-live="polite"></div>
+<div id="mdbg" style="position:fixed;right:8px;bottom:4px;z-index:99;font:12px/1.2 monospace;opacity:.55;pointer-events:none;text-align:right"></div>
 <main id="screen"></main>
 </div>
 
@@ -231,16 +232,16 @@ const G={mode:null,hands:[[],[],[],[]],trick:[],turn:-1,msg:'',mine:false,legal:
   tally:{bhabhi:{games:0,safe:0},rang:{me:0,them:0}}};
 let pendingCard=null,pendingSuit=null;
 function abortAll(){token++;for(const p of [pendingCard,pendingSuit]){if(p)p.rej(ABORT);}pendingCard=null;pendingSuit=null;G.legal=[];G.hint=null;G.over=null;}
-function askCard(legal){return new Promise((res,rej)=>{pendingCard={legal,res,rej};setTimeout(()=>kick(),0);G.legal=legal.map(cid);G.hint=null;G.mine=true;update();});}
+function askCard(legal){return new Promise((res,rej)=>{pendingCard={legal,res,rej};setTimeout(wake,0);G.legal=legal.map(cid);G.hint=null;G.mine=true;update();});}
 function chooseCard(c){if(!pendingCard||!pendingCard.legal.some(x=>cid(x)===cid(c)))return false;const p=pendingCard;pendingCard=null;G.legal=[];G.hint=null;G.mine=false;p.res(c);return true;}
-function askSuit(){return new Promise((res,rej)=>{pendingSuit={res,rej};setTimeout(()=>kick(),0);G.mine=true;update();});}
+function askSuit(){return new Promise((res,rej)=>{pendingSuit={res,rej};setTimeout(wake,0);G.mine=true;update();});}
 function chooseSuit(s){if(!pendingSuit)return false;const p=pendingSuit;pendingSuit=null;G.mine=false;p.res(s);return true;}
 async function announce(text,{speak=true}={}){G.msg=text;update();if(speak&&V.canSpeak&&V.speakOn){const t=token;await V.say(text);if(t!==token)throw ABORT;}}
 const thinking=()=>(V.hasClips&&V.canSpeak&&V.speakOn)?wait(250+rnd(250)):wait(1100+rnd(700));
 
 /* ---------- rendering ---------- */
 function showHome(){
-  abortAll();G.mode=null;setTimeout(()=>kick(),0);G.out=[false,false,false,false];
+  abortAll();G.mode=null;setTimeout(wake,0);G.out=[false,false,false,false];
   $('#homeBtn').hidden=true;$('#pauseBtn').hidden=true;$('#spdBtn').hidden=true;setPaused(false);
   const fan=(a)=>`<div class="fan" aria-hidden="true">${a.map(c=>cardEl(c).outerHTML).join('')}</div>`;
   $('#screen').innerHTML=`<div class="home">
@@ -321,7 +322,7 @@ function fit(){
 }
 addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,200));
 function showOverlay(title,text){
-  setTimeout(()=>kick(),0);
+  setTimeout(wake,0);
   const o=document.createElement('div');o.className='overlay';
   o.innerHTML=`<div class="box" role="dialog" aria-live="assertive"><h2></h2><p></p><div class="row"><button class="big" id="again">ਇੱਕ ਹੋਰ ਬਾਜ਼ੀ</button><button class="big alt" id="toHome">ਘਰ</button></div></div>`;
   $('h2',o).textContent=title;$('p',o).textContent=text;$('#screen').append(o);
@@ -468,7 +469,7 @@ async function runRang(){
 }
 
 /* ---------- voice ---------- */
-const V={stall:0,deaf:0,deafUntil:0,fail:0,t0:0,starting:false,mode:null,dict:null,tts:null,rec:null,want:false,listening:false,paused:false,speakOn:true,canSpeak:false,ttsKind:null,voice:null,nativeBad:false};
+const V={noResult:0,sleeping:false,got:false,lastErr:'',stall:0,deaf:0,deafUntil:0,fail:0,t0:0,starting:false,mode:null,dict:null,tts:null,rec:null,want:false,listening:false,paused:false,speakOn:true,canSpeak:false,ttsKind:null,voice:null,nativeBad:false};
 const SRc=window.SpeechRecognition||window.webkitSpeechRecognition;
 function norm(s){return String(s).normalize('NFD').toLowerCase().replace(/[\u0A01\u0A02\u0A03\u0A3C\u0A70\u0A71]/g,'').replace(/[੦-੯]/g,d=>'੦੧੨੩੪੫੬੭੮੯'.indexOf(d)).replace(/[.,!?।"'“”‘’]/g,' ').replace(/\s+/g,' ').trim();}
 const mk=o=>Object.entries(o).flatMap(([k,a])=>a.map(w=>[norm(w),+k]));
@@ -517,6 +518,7 @@ function refreshTTS(){
   V.ttsKind=V.voice?'native':(V.tts?'claude':null);V.canSpeak=!!V.ttsKind||V.hasClips;updateVoiceUI();
 }
 /* Mic is NOT stopped while the tablet speaks (every stop/start makes Android chime and flicker 'connecting'). We just ignore what it hears. */
+const MD=[];function mdbg(t){MD.push(((Date.now()/1000)%1000).toFixed(1)+' '+t);if(MD.length>4)MD.shift();const e=document.getElementById('mdbg');if(e)e.textContent=MD.join('\n');}
 function pauseRec(){V.deaf++;return()=>{V.deaf=Math.max(0,V.deaf-1);V.deafUntil=Date.now()+800;};}
 const CLIP_RATE=1.2;
 function playClip(file){return new Promise(res=>{try{
@@ -550,12 +552,15 @@ function startRec(){
   if(!SRc||V.nativeBad)return;
   try{
     if(!V.rec){const r=new SRc();r.lang='pa-IN';r.continuous=true;r.interimResults=false;r.maxAlternatives=3;
-      r.onstart=()=>{V.listening=true;V.starting=false;V.t0=Date.now();updateVoiceUI();};
-      r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)handleSpeech([...e.results[i]].map(a=>a.transcript));}};
-      r.onerror=e=>{const m={'no-speech':'ਕੁਝ ਸੁਣਾਈ ਨਹੀਂ ਦਿੱਤਾ। ਫਿਰ ਬੋਲੋ।','network':'ਇੰਟਰਨੈੱਟ ਚਾਹੀਦਾ ਹੈ — ਆਵਾਜ਼ ਪਛਾਣ ਆਨਲਾਈਨ ਚੱਲਦੀ ਹੈ।','language-not-supported':'ਇਸ ਡੀਵਾਈਸ ਤੇ ਪੰਜਾਬੀ ਆਵਾਜ਼ ਪਛਾਣ ਨਹੀਂ।'};if(m[e.error]&&$('#heard'))$('#heard').textContent=m[e.error];if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){V.nativeBad=true;V.want=false;V.mode=null;$('#heard').textContent='ਮਾਈਕ ਦੀ ਇਜਾਜ਼ਤ ਨਹੀਂ ਮਿਲੀ। ਐਡਰੈੱਸ ਬਾਰ ਦੇ ਤਾਲੇ ਤੇ ਛੋਹ ਕੇ ਮਾਈਕ ਚਾਲੂ ਕਰੋ, ਫਿਰ ਪੇਜ ਮੁੜ ਖੋਲ੍ਹੋ।';updateVoiceUI();}};
+      r.onstart=()=>{V.listening=true;V.starting=false;V.t0=Date.now();V.got=false;V.lastErr='';mdbg('mic start');updateVoiceUI();};
+      r.onresult=e=>{V.got=true;mdbg('mic heard');for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)handleSpeech([...e.results[i]].map(a=>a.transcript));}};
+      r.onerror=e=>{V.lastErr=e.error;mdbg('mic error '+e.error);const m={'no-speech':'ਕੁਝ ਸੁਣਾਈ ਨਹੀਂ ਦਿੱਤਾ। ਫਿਰ ਬੋਲੋ।','network':'ਇੰਟਰਨੈੱਟ ਚਾਹੀਦਾ ਹੈ — ਆਵਾਜ਼ ਪਛਾਣ ਆਨਲਾਈਨ ਚੱਲਦੀ ਹੈ।','language-not-supported':'ਇਸ ਡੀਵਾਈਸ ਤੇ ਪੰਜਾਬੀ ਆਵਾਜ਼ ਪਛਾਣ ਨਹੀਂ।'};if(m[e.error]&&$('#heard'))$('#heard').textContent=m[e.error];if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){V.nativeBad=true;V.want=false;V.mode=null;$('#heard').textContent='ਮਾਈਕ ਦੀ ਇਜਾਜ਼ਤ ਨਹੀਂ ਮਿਲੀ। ਐਡਰੈੱਸ ਬਾਰ ਦੇ ਤਾਲੇ ਤੇ ਛੋਹ ਕੇ ਮਾਈਕ ਚਾਲੂ ਕਰੋ, ਫਿਰ ਪੇਜ ਮੁੜ ਖੋਲ੍ਹੋ।';updateVoiceUI();}};
       r.onend=()=>{V.listening=false;V.starting=false;updateVoiceUI();
-        const dur=Date.now()-V.t0;V.fail=dur<1500?V.fail+1:0;
+        const dur=Date.now()-V.t0;mdbg('mic end '+dur+'ms '+(V.lastErr||'ok'));
+        V.fail=dur<1500?V.fail+1:0;V.noResult=V.got?0:V.noResult+1;
         if(V.fail>=6){V.want=false;V.fail=0;updateVoiceUI();const h=$('#heard');if(h)h.textContent='ਮਾਈਕ ਵਾਰ-ਵਾਰ ਬੰਦ ਹੋ ਰਿਹਾ ਹੈ। ਇੰਟਰਨੈੱਟ ਚੈੱਕ ਕਰੋ ਤੇ ਮਾਈਕ ਫਿਰ ਦਬਾਓ।';return;}
+        /* Android ends a session after a few silent seconds. Re-arm at most 3 silent sessions in a row, then rest until your next turn. */
+        if(V.noResult>=3){V.sleeping=true;updateVoiceUI();return;}
         if(V.want&&!V.nativeBad)setTimeout(kick,Math.min(300*Math.pow(2,V.fail),5000));};
       V.rec=r;}
     if(V.listening||V.starting)return;
@@ -564,12 +569,13 @@ function startRec(){
 }
 /* Listen only when it is useful: home screen, your turn, trump choice, end-of-game. Avoids constant restarts during opponents' turns. */
 function needListen(){return !G.mode||!!pendingCard||!!pendingSuit||!!G.over;}
-function kick(){if(V.mode==='native'&&V.want&&!V.nativeBad&&!V.listening&&!V.starting&&needListen())startRec();}
+function kick(){if(V.sleeping)return;if(V.mode==='native'&&V.want&&!V.nativeBad&&!V.listening&&!V.starting&&needListen())startRec();}
+function wake(){V.sleeping=false;V.noResult=0;kick();}
 function toggleMic(){
   if(location.protocol==='file:'&&V.mode==='native'){$('#heard').textContent='ਫ਼ਾਈਲ ਵਜੋਂ ਖੋਲ੍ਹੀ ਹੋਣ ਕਰਕੇ ਮਾਈਕ ਨਹੀਂ ਚੱਲੇਗਾ। ਵੈੱਬਸਾਈਟ (https) ਤੋਂ ਖੋਲ੍ਹੋ।';}
   if(!V.mode){$('#heard').textContent='ਇਸ ਡੀਵਾਈਸ ਤੇ ਆਵਾਜ਼ ਨਹੀਂ ਚੱਲ ਰਹੀ। ਛੋਹ ਕੇ ਖੇਡੋ।';return;}
   if(V.want){V.want=false;if(V.mode==='native'){try{V.rec&&V.rec.stop();}catch(e){}}else{V.dict.stop().catch(()=>{});}updateVoiceUI();return;}
-  V.want=true;
+  V.want=true;V.sleeping=false;V.noResult=0;V.fail=0;
   if(V.mode==='native')startRec();
   else{V.dict.start().catch(e=>{V.want=false;updateVoiceUI();$('#heard').textContent=(e&&e.code==='not_granted')?'ਮਾਈਕ ਦੀ ਇਜਾਜ਼ਤ ਨਹੀਂ ਮਿਲੀ।':'ਮਾਈਕ ਸ਼ੁਰੂ ਨਹੀਂ ਹੋਇਆ।';});}
   updateVoiceUI();
@@ -577,7 +583,7 @@ function toggleMic(){
 function updateVoiceUI(){
   const mic=$('#mic'),spk=$('#spk');if(!mic)return;
   mic.className='ibtn'+(V.want&&V.listening?' live':V.want?' on':(V.mode?'':' off'));
-  $('#micTxt').textContent=V.want?(V.listening?'ਸੁਣ ਰਿਹਾ ਹਾਂ':'ਸ਼ੁਰੂ…'):'ਬੋਲੋ';
+  $('#micTxt').textContent=V.want?(V.listening?'ਸੁਣ ਰਿਹਾ ਹਾਂ':V.sleeping?'ਤਿਆਰ':'ਸ਼ੁਰੂ…'):'ਬੋਲੋ';
   spk.hidden=!V.canSpeak;spk.classList.toggle('on',V.speakOn);
   const hh=$('#homeHint');
   if(hh)hh.textContent=V.mode?(V.mode==='dict'?'ਬੋਲਣ ਲਈ ਮਾਈਕ ਦਬਾਓ ਤੇ ਕਹੋ: “ਭਾਬੀ” ਜਾਂ “ਰੰਗ”। ਖੇਡ ਵਿੱਚ ਕਹੋ: “ਸੱਤਾ ਹੁਕਮ”।':'ਮਾਈਕ ਦਬਾਓ ਤੇ ਬੋਲਦੇ ਰਹੋ। ਕਹੋ: “ਭਾਬੀ” ਜਾਂ “ਰੰਗ”। ਖੇਡ ਵਿੱਚ ਕਹੋ: “ਸੱਤਾ ਹੁਕਮ”, “ਬਾਦਸ਼ਾਹ ਪਾਨ”।'):'ਇਸ ਡੀਵਾਈਸ ਤੇ ਆਵਾਜ਼ ਨਹੀਂ ਚੱਲੇਗੀ, ਪੱਤਿਆਂ ਨੂੰ ਛੋਹ ਕੇ ਖੇਡੋ।';
