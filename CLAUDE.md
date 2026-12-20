@@ -18,6 +18,7 @@ His interests: Punjabi news (Jagbani app, YouTube news), cricket, farming, playi
 - Pre-generated Punjabi clips in `clips/` (gTTS, Google Translate voice, played at `CLIP_RATE` 1.2). `clips/manifest.js` maps exact spoken text -> mp3; `V.say` uses a clip if the text matches, else native TTS. Clips were made by a throwaway script from the game's sentence templates: if you change spoken text, regenerate or the game falls back (console warns `noclip:`). Voice is a bit robotic; ElevenLabs/family recording considered as upgrade. `voice-samples/` is a comparison page, deletable.
 - PWA files: `manifest.webmanifest`, icons, `sw.js` (precaches app + clips). Needs https to install; service worker NOT verified yet (preview pane refused to register it).
 - `fit()` scales the whole app (CSS `zoom` on `#app`) when the screen is smaller than the ~1100x700 landscape / 760x1100 portrait design size, so small tablets don't look zoomed in. Test small sizes (e.g. 960x540) after layout changes.
+- Mic restarts: recogniser is never stopped while the tablet speaks (results are ignored via `V.deaf`), restarts back off exponentially, and it only auto-restarts when useful (`needListen`: home, your turn, trump choice, game over). Android chimes on every start, so fewer restarts = fewer chimes. After 6 quick failures it gives up with a message. Real-tablet behaviour still unverified.
 - Portrait layout (`@media (orientation:portrait)`): opponents in a top row, big table, large hand. Landscape unchanged.
 
 ## Voice (core requirement: touch and voice interchangeable)

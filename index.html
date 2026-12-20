@@ -231,16 +231,16 @@ const G={mode:null,hands:[[],[],[],[]],trick:[],turn:-1,msg:'',mine:false,legal:
   tally:{bhabhi:{games:0,safe:0},rang:{me:0,them:0}}};
 let pendingCard=null,pendingSuit=null;
 function abortAll(){token++;for(const p of [pendingCard,pendingSuit]){if(p)p.rej(ABORT);}pendingCard=null;pendingSuit=null;G.legal=[];G.hint=null;G.over=null;}
-function askCard(legal){return new Promise((res,rej)=>{pendingCard={legal,res,rej};G.legal=legal.map(cid);G.hint=null;G.mine=true;update();});}
+function askCard(legal){return new Promise((res,rej)=>{pendingCard={legal,res,rej};setTimeout(()=>kick(),0);G.legal=legal.map(cid);G.hint=null;G.mine=true;update();});}
 function chooseCard(c){if(!pendingCard||!pendingCard.legal.some(x=>cid(x)===cid(c)))return false;const p=pendingCard;pendingCard=null;G.legal=[];G.hint=null;G.mine=false;p.res(c);return true;}
-function askSuit(){return new Promise((res,rej)=>{pendingSuit={res,rej};G.mine=true;update();});}
+function askSuit(){return new Promise((res,rej)=>{pendingSuit={res,rej};setTimeout(()=>kick(),0);G.mine=true;update();});}
 function chooseSuit(s){if(!pendingSuit)return false;const p=pendingSuit;pendingSuit=null;G.mine=false;p.res(s);return true;}
 async function announce(text,{speak=true}={}){G.msg=text;update();if(speak&&V.canSpeak&&V.speakOn){const t=token;await V.say(text);if(t!==token)throw ABORT;}}
 const thinking=()=>wait(1100+rnd(700));
 
 /* ---------- rendering ---------- */
 function showHome(){
-  abortAll();G.mode=null;G.out=[false,false,false,false];
+  abortAll();G.mode=null;setTimeout(()=>kick(),0);G.out=[false,false,false,false];
   $('#homeBtn').hidden=true;$('#pauseBtn').hidden=true;$('#spdBtn').hidden=true;setPaused(false);
   const fan=(a)=>`<div class="fan" aria-hidden="true">${a.map(c=>cardEl(c).outerHTML).join('')}</div>`;
   $('#screen').innerHTML=`<div class="home">
@@ -321,6 +321,7 @@ function fit(){
 }
 addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,200));
 function showOverlay(title,text){
+  setTimeout(()=>kick(),0);
   const o=document.createElement('div');o.className='overlay';
   o.innerHTML=`<div class="box" role="dialog" aria-live="assertive"><h2></h2><p></p><div class="row"><button class="big" id="again">ਇੱਕ ਹੋਰ ਬਾਜ਼ੀ</button><button class="big alt" id="toHome">ਘਰ</button></div></div>`;
   $('h2',o).textContent=title;$('p',o).textContent=text;$('#screen').append(o);
@@ -467,7 +468,7 @@ async function runRang(){
 }
 
 /* ---------- voice ---------- */
-const V={mode:null,dict:null,tts:null,rec:null,want:false,listening:false,paused:false,speakOn:true,canSpeak:false,ttsKind:null,voice:null,nativeBad:false};
+const V={deaf:0,deafUntil:0,fail:0,t0:0,starting:false,mode:null,dict:null,tts:null,rec:null,want:false,listening:false,paused:false,speakOn:true,canSpeak:false,ttsKind:null,voice:null,nativeBad:false};
 const SRc=window.SpeechRecognition||window.webkitSpeechRecognition;
 function norm(s){return String(s).normalize('NFD').toLowerCase().replace(/[\u0A01\u0A02\u0A03\u0A3C\u0A70\u0A71]/g,'').replace(/[੦-੯]/g,d=>'੦੧੨੩੪੫੬੭੮੯'.indexOf(d)).replace(/[.,!?।"'“”‘’]/g,' ').replace(/\s+/g,' ').trim();}
 const mk=o=>Object.entries(o).flatMap(([k,a])=>a.map(w=>[norm(w),+k]));
@@ -504,6 +505,7 @@ function interpret(t){
   return false;
 }
 function handleSpeech(alts){
+  if(V.deaf>0||Date.now()<V.deafUntil)return;
   const list=alts.filter(Boolean);if(!list.length)return;
   const h=$('#heard');let ok=false;for(const a of list){if(interpret(norm(a))){ok=true;h.textContent='ਸੁਣਿਆ: “'+a+'”';break;}}
   if(!ok)h.textContent='ਸਮਝ ਨਹੀਂ ਆਇਆ: “'+list[0]+'”';
@@ -514,7 +516,8 @@ function refreshTTS(){
   V.hasClips=!!(window.CLIPS&&Object.keys(window.CLIPS).length);
   V.ttsKind=V.voice?'native':(V.tts?'claude':null);V.canSpeak=!!V.ttsKind||V.hasClips;updateVoiceUI();
 }
-function pauseRec(){if(V.mode==='native'&&V.rec&&V.want&&V.listening){V.paused=true;try{V.rec.stop();}catch(e){}}return()=>{if(V.paused){V.paused=false;if(V.want)startRec();}};}
+/* Mic is NOT stopped while the tablet speaks (every stop/start makes Android chime and flicker 'connecting'). We just ignore what it hears. */
+function pauseRec(){V.deaf++;return()=>{V.deaf=Math.max(0,V.deaf-1);V.deafUntil=Date.now()+800;};}
 const CLIP_RATE=1.2;
 function playClip(file){return new Promise(res=>{try{const a=new Audio('clips/'+file);V.cur=a;a.preservesPitch=true;a.playbackRate=CLIP_RATE;
   const done=()=>{if(V.cur===a)V.cur=null;res();};a.onended=a.onerror=done;a.play().catch(done);setTimeout(done,15000);}catch(e){res();}});}
@@ -535,14 +538,21 @@ function startRec(){
   if(!SRc||V.nativeBad)return;
   try{
     if(!V.rec){const r=new SRc();r.lang='pa-IN';r.continuous=true;r.interimResults=false;r.maxAlternatives=3;
-      r.onstart=()=>{V.listening=true;updateVoiceUI();};
+      r.onstart=()=>{V.listening=true;V.starting=false;V.t0=Date.now();updateVoiceUI();};
       r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)handleSpeech([...e.results[i]].map(a=>a.transcript));}};
       r.onerror=e=>{const m={'no-speech':'ਕੁਝ ਸੁਣਾਈ ਨਹੀਂ ਦਿੱਤਾ। ਫਿਰ ਬੋਲੋ।','network':'ਇੰਟਰਨੈੱਟ ਚਾਹੀਦਾ ਹੈ — ਆਵਾਜ਼ ਪਛਾਣ ਆਨਲਾਈਨ ਚੱਲਦੀ ਹੈ।','language-not-supported':'ਇਸ ਡੀਵਾਈਸ ਤੇ ਪੰਜਾਬੀ ਆਵਾਜ਼ ਪਛਾਣ ਨਹੀਂ।'};if(m[e.error]&&$('#heard'))$('#heard').textContent=m[e.error];if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){V.nativeBad=true;V.want=false;V.mode=null;$('#heard').textContent='ਮਾਈਕ ਦੀ ਇਜਾਜ਼ਤ ਨਹੀਂ ਮਿਲੀ। ਐਡਰੈੱਸ ਬਾਰ ਦੇ ਤਾਲੇ ਤੇ ਛੋਹ ਕੇ ਮਾਈਕ ਚਾਲੂ ਕਰੋ, ਫਿਰ ਪੇਜ ਮੁੜ ਖੋਲ੍ਹੋ।';updateVoiceUI();}};
-      r.onend=()=>{V.listening=false;updateVoiceUI();if(V.want&&!V.paused&&!V.nativeBad)setTimeout(()=>{if(V.want&&!V.paused)startRec();},250);};
+      r.onend=()=>{V.listening=false;V.starting=false;updateVoiceUI();
+        const dur=Date.now()-V.t0;V.fail=dur<1500?V.fail+1:0;
+        if(V.fail>=6){V.want=false;V.fail=0;updateVoiceUI();const h=$('#heard');if(h)h.textContent='ਮਾਈਕ ਵਾਰ-ਵਾਰ ਬੰਦ ਹੋ ਰਿਹਾ ਹੈ। ਇੰਟਰਨੈੱਟ ਚੈੱਕ ਕਰੋ ਤੇ ਮਾਈਕ ਫਿਰ ਦਬਾਓ।';return;}
+        if(V.want&&!V.nativeBad)setTimeout(kick,Math.min(300*Math.pow(2,V.fail),5000));};
       V.rec=r;}
-    V.rec.start();
-  }catch(e){setTimeout(()=>{if(V.want&&!V.paused&&!V.listening)startRec();},500);}
+    if(V.listening||V.starting)return;
+    V.starting=true;V.rec.start();
+  }catch(e){V.starting=false;V.fail++;if(V.fail<6)setTimeout(kick,Math.min(500*Math.pow(2,V.fail),5000));}
 }
+/* Listen only when it is useful: home screen, your turn, trump choice, end-of-game. Avoids constant restarts during opponents' turns. */
+function needListen(){return !G.mode||!!pendingCard||!!pendingSuit||!!G.over;}
+function kick(){if(V.mode==='native'&&V.want&&!V.nativeBad&&!V.listening&&!V.starting&&needListen())startRec();}
 function toggleMic(){
   if(location.protocol==='file:'&&V.mode==='native'){$('#heard').textContent='ਫ਼ਾਈਲ ਵਜੋਂ ਖੋਲ੍ਹੀ ਹੋਣ ਕਰਕੇ ਮਾਈਕ ਨਹੀਂ ਚੱਲੇਗਾ। ਵੈੱਬਸਾਈਟ (https) ਤੋਂ ਖੋਲ੍ਹੋ।';}
   if(!V.mode){$('#heard').textContent='ਇਸ ਡੀਵਾਈਸ ਤੇ ਆਵਾਜ਼ ਨਹੀਂ ਚੱਲ ਰਹੀ। ਛੋਹ ਕੇ ਖੇਡੋ।';return;}
