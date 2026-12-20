@@ -310,7 +310,16 @@ function onTap(c,e){
   e.classList.add('shake');setTimeout(()=>e.classList.remove('shake'),320);
   const m=$('#msg');if(m){const old=m.textContent;m.textContent='ਇਹ ਪੱਤਾ ਹੁਣ ਨਹੀਂ ਪਾ ਸਕਦੇ';clearTimeout(flashT);flashT=setTimeout(()=>{if(m.textContent==='ਇਹ ਪੱਤਾ ਹੁਣ ਨਹੀਂ ਪਾ ਸਕਦੇ')m.textContent=old;},1600);}
 }
-addEventListener('resize',()=>layoutHand());addEventListener('orientationchange',()=>setTimeout(layoutHand,200));
+/* Fit: the layout is designed for ~1100x700 (landscape) / 760x1100 (portrait) CSS px.
+   On smaller screens shrink the whole app so it looks the same instead of cramped/zoomed-in. */
+function fit(){
+  const W=innerWidth,H=innerHeight,por=H>W,rw=por?760:1100,rh=por?1100:700;
+  const z=Math.min(1,W/rw,H/rh),a=document.getElementById('app');
+  if(z<.999){a.style.zoom=z;a.style.width=(W/z)+'px';a.style.height=(H/z)+'px';}
+  else{a.style.zoom='';a.style.width='';a.style.height='';}
+  layoutHand();
+}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,200));
 function showOverlay(title,text){
   const o=document.createElement('div');o.className='overlay';
   o.innerHTML=`<div class="box" role="dialog" aria-live="assertive"><h2></h2><p></p><div class="row"><button class="big" id="again">ਇੱਕ ਹੋਰ ਬਾਜ਼ੀ</button><button class="big alt" id="toHome">ਘਰ</button></div></div>`;
@@ -572,6 +581,7 @@ $('#homeBtn').onclick=showHome;
 $('#mic').onclick=toggleMic;
 $('#spk').onclick=()=>{V.speakOn=!V.speakOn;if(!V.speakOn){try{speechSynthesis.cancel();}catch(e){}try{V.cur&&V.cur.pause();}catch(e){}}updateVoiceUI();};
 if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+fit();
 showHome();
 initVoice();
 })();
