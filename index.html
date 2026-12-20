@@ -23,12 +23,13 @@ body{background:var(--cloth);color:var(--cream);font-family:var(--body);font-siz
 button{font:inherit;color:inherit}
 :focus-visible{outline:4px solid var(--gold);outline-offset:3px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+body::after{content:'';position:fixed;left:0;right:0;bottom:0;height:env(safe-area-inset-bottom);background:#f3e6c8;z-index:999;pointer-events:none}
 </style>
 </head>
 <body>
 <div id="app">
 <style>
-#app{height:100%;display:grid;grid-template-rows:auto auto auto minmax(0,1fr);
+#app{height:100%;box-sizing:border-box;padding-bottom:env(safe-area-inset-bottom);display:grid;grid-template-rows:auto auto auto minmax(0,1fr);
   background:
    radial-gradient(1200px 700px at 50% 0%,rgba(255,255,255,.06),transparent 60%),
    var(--cloth);}
