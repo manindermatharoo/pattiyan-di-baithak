@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="pa">
+<head>
+<meta charset="utf-8">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#4a1228"><meta name="mobile-web-app-capable" content="yes"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ਪੱਤਿਆਂ ਦੀ ਬੈਠਕ</title>
+<meta name="claude:search" content="A Punjabi-language card game table for a tablet. Play Bhabhi (Bhabhi Thulla) against three computer players, or Court Piece (Rang) with a computer partner against two computer opponents. Big phulkari-style cards on a maroon cloth table, Gurmukhi text, play by touch or by speaking card names.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Paaji+2:wght@600;800&family=Noto+Sans+Gurmukhi:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Layout idea: a phulkari-embroidered maroon card cloth; big cream cards; one marigold accent for "your turn". */
+  --cloth:#4a1228; --cloth-2:#661b38; --gold:#f4b52e; --pink:#e0457b; --green:#2e8b57; --teal:#0f5f6b;
+  --cream:#fbf2de; --ink:#1c1018; --red:#b3202a;
+  --display:"Baloo Paaji 2","Noto Sans Gurmukhi",system-ui,sans-serif;
+  --body:"Noto Sans Gurmukhi","Baloo Paaji 2",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--cloth);color:var(--cream);font-family:var(--body);font-size:20px;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+button{font:inherit;color:inherit}
+:focus-visible{outline:4px solid var(--gold);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+<style>
+#app{height:100%;display:grid;grid-template-rows:auto auto auto minmax(0,1fr);
+  background:
+   radial-gradient(1200px 700px at 50% 0%,rgba(255,255,255,.06),transparent 60%),
+   var(--cloth);}
+.phul{height:14px;background:
+  linear-gradient(135deg,var(--gold) 25%,transparent 25%) -9px 0/18px 14px,
+  linear-gradient(225deg,var(--gold) 25%,transparent 25%) -9px 0/18px 14px,
+  linear-gradient(315deg,var(--pink) 25%,transparent 25%) 0 0/18px 14px,
+  linear-gradient(45deg,var(--pink) 25%,transparent 25%) 0 0/18px 14px,
+  var(--green);}
+.bar{display:flex;align-items:center;gap:12px;padding:10px 16px calc(6px);padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+.bar h1{flex:1;margin:0;font:800 clamp(24px,3.4vw,36px)/1.1 var(--display);color:var(--gold);letter-spacing:.2px;text-wrap:balance}
+.ibtn{display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 18px;border-radius:30px;border:2px solid rgba(251,242,222,.35);background:rgba(0,0,0,.25);font:700 20px var(--body);cursor:pointer}
+.ibtn svg{flex:none}
+.ibtn[hidden]{display:none}
+.ibtn.on{background:var(--gold);color:var(--ink);border-color:var(--gold)}
+.ibtn.live{background:var(--pink);border-color:var(--pink);color:#fff;animation:pulse 1.4s ease-in-out infinite}
+.ibtn.off{opacity:.55}
+@keyframes pulse{50%{box-shadow:0 0 0 10px rgba(224,69,123,.28)}}
+.heard{min-height:30px;padding:0 20px 4px;font-size:17px;color:rgba(251,242,222,.8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#screen{position:relative;min-height:0;padding:0 0 env(safe-area-inset-bottom)}
+</style>
+<style>
+.log{position:absolute;left:12px;top:12px;width:min(270px,26vw);display:flex;flex-direction:column;gap:4px;pointer-events:none;z-index:3}
+.log div{font:600 15px/1.2 var(--body);background:rgba(0,0,0,.5);padding:5px 10px;border-radius:12px;opacity:.7}
+.log div.new{opacity:1;background:rgba(244,181,46,.92);color:var(--ink)}
+.pauseov{position:absolute;inset:0;z-index:20;background:rgba(40,8,20,.85);display:flex;align-items:center;justify-content:center;text-align:center}
+.pauseov[hidden]{display:none}
+.pauseov h2{font:800 40px var(--display);margin:0 0 20px}
+.table{position:relative}
+</style>
+<div class="phul" aria-hidden="true"></div>
+<div class="bar">
+  <button class="ibtn" id="homeBtn" hidden aria-label="ਘਰ"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2 12h3v8h6v-5h2v5h6v-8h3L12 3z"/></svg><span>ਘਰ</span></button>
+  <h1>ਪੱਤਿਆਂ ਦੀ ਬੈਠਕ</h1>
+  <button class="ibtn" id="pauseBtn" hidden aria-label="ਰੁਕੋ"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg><span id="pauseTxt">ਰੁਕੋ</span></button>
+  <button class="ibtn" id="spdBtn" hidden aria-label="ਰਫ਼ਤਾਰ"><span id="spdTxt">ਹੌਲੀ</span></button>
+  <button class="ibtn" id="spk" hidden aria-label="ਬੋਲ ਕੇ ਦੱਸੋ"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 4V5L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4.03v8.05A4.5 4.5 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54z"/></svg><span>ਆਵਾਜ਼</span></button>
+  <button class="ibtn" id="mic" aria-label="ਮਾਈਕ"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg><span id="micTxt">ਬੋਲੋ</span></button>
+</div>
+<div class="heard" id="heard" aria-live="polite"></div>
+<main id="screen"></main>
+</div>
+
+<style>
+/* Home */
+.home{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:8px 20px 24px;overflow:auto}
+.home .hello{font:800 clamp(30px,5vw,54px)/1.1 var(--display);margin:0;text-align:center}
+.home .sub{margin:0;font-size:clamp(18px,2.2vw,24px);opacity:.85;text-align:center}
+.tiles{display:flex;flex-wrap:wrap;gap:24px;justify-content:center;width:100%;max-width:980px}
+.tile{flex:1 1 340px;max-width:470px;min-height:250px;border-radius:26px;border:3px solid var(--gold);padding:22px 24px;text-align:left;cursor:pointer;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;
+  background:linear-gradient(160deg,var(--cloth-2),#3a0e20)}
+.tile.b2{background:linear-gradient(160deg,var(--teal),#0a3d46)}
+.tile:active{transform:scale(.985)}
+.tile .nm{font:800 clamp(40px,6vw,62px)/1 var(--display);color:var(--gold)}
+.tile .ds{font-size:21px;line-height:1.35}
+.tile .vs{align-self:flex-start;margin-top:6px;padding:4px 14px;border-radius:20px;background:var(--cream);color:var(--ink);font-weight:700;font-size:18px}
+.fan{position:absolute;right:22px;top:20px;width:170px;height:130px}
+.fan .card{position:absolute;top:0;--cw:70px}
+.fan .card:nth-child(1){left:0;transform:rotate(-14deg)}
+.fan .card:nth-child(2){left:40px;transform:rotate(0);top:-6px}
+.fan .card:nth-child(3){left:80px;transform:rotate(14deg)}
+.hint-line{font-size:19px;opacity:.85;text-align:center;max-width:720px}
+</style>
+<style>
+/* Cards */
+.card{--cw:80px;position:relative;width:var(--cw);height:calc(var(--cw)*1.4);flex:none;border-radius:calc(var(--cw)*.1);background:var(--cream);color:var(--ink);
+  box-shadow:0 2px 0 rgba(0,0,0,.25),0 6px 14px rgba(0,0,0,.35);border:1px solid rgba(0,0,0,.18);font-family:var(--display);overflow:hidden}
+.card::after{content:"";position:absolute;inset:calc(var(--cw)*.04);border:1px solid rgba(180,130,30,.35);border-radius:calc(var(--cw)*.07);pointer-events:none}
+.card.red{color:var(--red)}
+.card .cr{position:absolute;left:calc(var(--cw)*.09);top:calc(var(--cw)*.03);display:flex;flex-direction:column;align-items:center;line-height:.95;font-weight:800;font-size:calc(var(--cw)*.33)}
+.card .cr i{font-style:normal;font-size:.82em;font-family:system-ui,sans-serif}
+.card .cc{position:absolute;right:calc(var(--cw)*.1);bottom:calc(var(--cw)*.06);font-size:calc(var(--cw)*.62);line-height:1;opacity:.92;font-family:system-ui,sans-serif}
+.card.back{background:var(--cloth-2);border-color:rgba(0,0,0,.4)}
+.card.back::after{inset:calc(var(--cw)*.06);border:2px solid var(--gold);border-radius:calc(var(--cw)*.06);
+  background:
+   repeating-linear-gradient(45deg,var(--gold) 0 2px,transparent 2px 9px),
+   repeating-linear-gradient(-45deg,var(--pink) 0 2px,transparent 2px 9px)}
+</style>
+<style>
+/* Table */
+.table{height:100%;display:grid;grid-template-columns:minmax(92px,170px) 1fr minmax(92px,170px);grid-template-rows:auto minmax(0,1fr) auto auto;
+  grid-template-areas:". s2 ." "s1 center s3" "banner banner banner" "hand hand hand";gap:6px 10px;padding:0 12px 10px}
+.seat{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;align-self:center;padding:8px 6px;border-radius:18px;border:3px solid transparent;transition:background .2s,border-color .2s}
+.seat.on{border-color:var(--gold);background:rgba(244,181,46,.12)}
+.seat.done{opacity:.6}
+.s1{grid-area:s1}.s2{grid-area:s2;justify-self:center;flex-direction:row;gap:14px;padding:6px 18px}.s3{grid-area:s3}
+.av{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font:800 28px var(--display);color:var(--ink);background:var(--gold)}
+.s2 .av{background:var(--pink)} .s3 .av{background:var(--green);color:#fff}
+.seat .nm{font:700 22px/1.1 var(--display)}
+.seat .nm small{display:block;font:400 15px var(--body);opacity:.75}
+.seat .cnt{font-size:18px}.seat .cnt b{font:800 26px var(--display);color:var(--gold)}
+.seat .tag{font-size:15px;padding:1px 10px;border-radius:12px;background:var(--cream);color:var(--ink);font-weight:700}
+.center{grid-area:center;position:relative;--cw:clamp(50px,min(8.6vw,10.5vh),98px);min-height:calc(var(--cw)*2.9);border-radius:28px;background:rgba(0,0,0,.18);border:2px dashed rgba(251,242,222,.18)}
+.slot{position:absolute;width:var(--cw);height:calc(var(--cw)*1.4)}
+.slot .card{--cw:inherit}
+.slot.p2{left:50%;top:8px;transform:translateX(-50%)}
+.slot.p0{left:50%;bottom:8px;transform:translateX(-50%)}
+.slot.p1{left:calc(50% - var(--cw)*1.2);top:50%;transform:translateY(-50%)}
+.slot.p3{left:calc(50% + var(--cw)*.2);top:50%;transform:translateY(-50%)}
+.slot .pop{animation:pop .28s ease-out}
+@keyframes pop{from{transform:scale(1.35);opacity:0}}
+.info{position:absolute;left:10px;top:8px;display:flex;flex-direction:column;gap:6px;font-size:18px;max-width:34%}
+.info .chip{padding:4px 12px;border-radius:14px;background:rgba(0,0,0,.35);line-height:1.25}
+.info b{font:800 24px var(--display);color:var(--gold)}
+.info .sym{font-size:26px;font-family:system-ui,sans-serif}
+.banner{grid-area:banner;min-height:58px;display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap;text-align:center;font:700 clamp(22px,2.8vw,32px)/1.25 var(--display);padding:4px 10px}
+.banner.mine{color:var(--gold)}
+.picker{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.picker button{min-width:112px;min-height:64px;border-radius:18px;border:3px solid var(--gold);background:var(--cream);color:var(--ink);font:800 22px var(--display);cursor:pointer;padding:4px 14px}
+.picker button.red{color:var(--red)}
+.picker button .sy{font:400 30px system-ui,sans-serif;margin-right:6px}
+.hand{grid-area:hand;position:relative;height:clamp(150px,27vh,210px);padding-top:18px}
+.hand .card{--cw:inherit;position:absolute;bottom:0;transition:transform .12s,filter .15s;cursor:pointer}
+.hand .card.ok{transform:translateY(-14px);box-shadow:0 0 0 3px var(--gold),0 8px 18px rgba(0,0,0,.45)}
+.hand .card.no{filter:brightness(.55) saturate(.7)}
+.hand .card.hint{transform:translateY(-26px);box-shadow:0 0 0 4px var(--pink),0 8px 18px rgba(0,0,0,.45)}
+.hand .card.shake{animation:shake .3s}
+@keyframes shake{25%{translate:-6px 0}75%{translate:6px 0}}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(20,4,12,.72);z-index:50;padding:16px}
+.overlay .box{max-width:560px;width:100%;padding:28px;border-radius:28px;background:var(--cloth-2);border:4px solid var(--gold);text-align:center;display:flex;flex-direction:column;gap:14px}
+.overlay h2{margin:0;font:800 clamp(30px,5vw,46px)/1.15 var(--display);color:var(--gold);text-wrap:balance}
+.overlay p{margin:0;font-size:22px;line-height:1.4}
+.overlay .row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:6px}
+.overlay .big{min-height:64px;padding:0 28px;border-radius:32px;border:3px solid var(--gold);background:var(--gold);color:var(--ink);font:800 24px var(--display);cursor:pointer}
+.overlay .big.alt{background:transparent;color:var(--cream);border-color:rgba(251,242,222,.5)}
+@media (max-width:640px){.table{grid-template-columns:78px 1fr 78px}.seat .nm{font-size:18px}.av{width:44px;height:44px;font-size:22px}.info{max-width:46%;font-size:15px}}
+</style>
+
+<style>
+/* Portrait (tablet held upright): opponents in a row on top, big table, tall hand */
+@media (orientation:portrait){
+ .table{grid-template-columns:1fr 1fr 1fr;grid-template-rows:auto minmax(0,1fr) auto auto auto;
+  grid-template-areas:"s1 s2 s3" "center center center" "log log log" "banner banner banner" "hand hand hand";gap:8px 8px;padding:4px 12px 12px}
+ .seat,.s2{flex-direction:column;gap:2px;padding:6px 4px;align-self:start;justify-self:stretch}
+ .seat .nm{font-size:22px}.av{width:52px;height:52px}
+ .center{--cw:clamp(64px,min(17vw,11vh),120px);min-height:calc(var(--cw)*3.6)}
+ .info{left:10px;right:10px;top:8px;flex-direction:row;flex-wrap:wrap;max-width:none;justify-content:center;font-size:17px}
+ .slot.p2{top:calc(var(--cw)*.9)}
+ .slot.p1{left:calc(50% - var(--cw)*1.25);top:calc(50% + var(--cw)*.35)}
+ .slot.p3{left:calc(50% + var(--cw)*.25);top:calc(50% + var(--cw)*.35)}
+ .slot.p0{bottom:10px}
+ .log{position:static;grid-area:log;width:auto;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:6px}
+ .log div:nth-child(n+3){display:none}
+ .banner{font-size:clamp(24px,3.6vw,34px)}
+ .hand{height:clamp(200px,21vh,270px)}
+}
+</style>
+<script src="clips/manifest.js" onerror="window.CLIPS=window.CLIPS||{}"></script>
+<script>
+(()=>{
+'use strict';
+const $=(s,r=document)=>r.querySelector(s);
+const ABORT=Symbol('abort');
+let token=0;
+let paused=false,slow=true,resumeWaiters=[];
+const SPEED=()=>slow?1.7:1;
+const gate=()=>paused?new Promise(r=>resumeWaiters.push(r)):null;
+const wait=ms=>{const t=token;return new Promise((res,rej)=>setTimeout(async()=>{
+  while(paused&&t===token)await gate();
+  t===token?res():rej(ABORT);},ms*SPEED()));};
+function setPaused(v){paused=v;if(!v){const w=resumeWaiters;resumeWaiters=[];w.forEach(f=>f());}
+  const b=$('#pauseBtn');if(b){b.classList.toggle('on',paused);$('#pauseTxt').textContent=paused?'ਜਾਰੀ ਰੱਖੋ':'ਰੁਕੋ';}
+  const o=$('#pauseOv');if(o)o.hidden=!paused;
+  if(paused){try{speechSynthesis.cancel();}catch(e){}try{V.cur&&V.cur.pause();V.cur&&V.cur.dispatchEvent(new Event('ended'));V.cur&&V.cur.onended&&V.cur.onended();}catch(e){}}}
+const rnd=n=>{if(window.crypto&&crypto.getRandomValues){const a=new Uint32Array(1);const lim=Math.floor(4294967296/n)*n;let x;do{crypto.getRandomValues(a);x=a[0];}while(x>=lim);return x%n;}return Math.floor(Math.random()*n);};
+/* sounds: always work, even with no Punjabi voice */
+let AC=null;
+function tone(f,d,type='sine',vol=.18,delay=0){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const t0=AC.currentTime+delay;
+  const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t0);g.gain.setValueAtTime(vol,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g);g.connect(AC.destination);o.start(t0);o.stop(t0+d);}catch(e){}}
+const sfx={card(seat){tone(seat===0?520:380+seat*40,.09,'triangle',.22);tone(180,.07,'square',.06);},
+  pick(){tone(160,.25,'sawtooth',.14);tone(110,.3,'sawtooth',.12,.12);},
+  clear(){tone(660,.1,'sine',.12);tone(880,.14,'sine',.12,.1);},
+  win(){[523,659,784,1047].forEach((f,i)=>tone(f,.25,'sine',.16,i*.13));},
+  shuffle(){for(let i=0;i<8;i++)tone(300+rnd(300),.05,'square',.05,i*.07);},
+  turn(){tone(740,.12,'sine',.14);tone(988,.16,'sine',.14,.1);}};
+/* move log shown on screen */
+const LOG=[];
+function logMove(t){LOG.unshift(t);if(LOG.length>3)LOG.pop();const l=$('#log');if(l)l.innerHTML=LOG.map((x,i)=>`<div class="${i===0?'new':''}">${x}</div>`).join('');}
+
+/* ---------- cards ---------- */
+const SUITS=[{sym:'♠\uFE0E',name:'ਹੁਕਮ',red:false},{sym:'♥\uFE0E',name:'ਪਾਨ',red:true},{sym:'♦\uFE0E',name:'ਇੱਟ',red:true},{sym:'♣\uFE0E',name:'ਚਿੜੀ',red:false}];
+const SUIT_ORDER=[0,1,3,2];
+const RL={11:'J',12:'Q',13:'K',14:'A'};
+const RN={14:'ਇੱਕਾ',13:'ਬਾਦਸ਼ਾਹ',12:'ਬੇਗਮ',11:'ਗੁਲਾਮ',10:'ਦਹਲਾ',9:'ਨਹਲਾ',8:'ਅੱਠਾ',7:'ਸੱਤਾ',6:'ਛੱਕਾ',5:'ਪੰਜਾ',4:'ਚੌਕਾ',3:'ਤਿੱਕਾ',2:'ਦੁੱਕੀ'};
+const lab=r=>RL[r]||String(r);
+const cid=c=>c.s*20+c.r;
+const cname=c=>RN[c.r]+' '+SUITS[c.s].name;
+const NAMES=['ਤੁਸੀਂ','ਬੰਤਾ','ਜੀਤੋ','ਸੰਤੋਖ'];
+const AV=['ਤ','ਬ','ਜ','ਸ'];
+const fem=s=>s===2;
+function makeDeck(){const d=[];for(let s=0;s<4;s++)for(let r=2;r<=14;r++)d.push({s,r});return d;}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
+function sortHand(h){h.sort((a,b)=>SUIT_ORDER.indexOf(a.s)-SUIT_ORDER.indexOf(b.s)||b.r-a.r);}
+function cardEl(c,cls=''){const d=document.createElement('div');d.className='card '+(SUITS[c.s].red?'red ':'')+cls;d.dataset.id=cid(c);
+  d.innerHTML=`<span class="cr">${lab(c.r)}<i>${SUITS[c.s].sym}</i></span><span class="cc">${SUITS[c.s].sym}</span>`;return d;}
+function backEl(){const d=document.createElement('div');d.className='card back';return d;}
+
+/* ---------- state ---------- */
+const G={mode:null,hands:[[],[],[],[]],trick:[],turn:-1,msg:'',mine:false,legal:[],hint:null,out:[false,false,false,false],lead:null,trump:null,tricks:[0,0],over:null,chooser:0,
+  tally:{bhabhi:{games:0,safe:0},rang:{me:0,them:0}}};
+let pendingCard=null,pendingSuit=null;
+function abortAll(){token++;for(const p of [pendingCard,pendingSuit]){if(p)p.rej(ABORT);}pendingCard=null;pendingSuit=null;G.legal=[];G.hint=null;G.over=null;}
+function askCard(legal){return new Promise((res,rej)=>{pendingCard={legal,res,rej};G.legal=legal.map(cid);G.hint=null;G.mine=true;update();});}
+function chooseCard(c){if(!pendingCard||!pendingCard.legal.some(x=>cid(x)===cid(c)))return false;const p=pendingCard;pendingCard=null;G.legal=[];G.hint=null;G.mine=false;p.res(c);return true;}
+function askSuit(){return new Promise((res,rej)=>{pendingSuit={res,rej};G.mine=true;update();});}
+function chooseSuit(s){if(!pendingSuit)return false;const p=pendingSuit;pendingSuit=null;G.mine=false;p.res(s);return true;}
+async function announce(text,{speak=true}={}){G.msg=text;update();if(speak&&V.canSpeak&&V.speakOn){const t=token;await V.say(text);if(t!==token)throw ABORT;}}
+const thinking=()=>wait(1100+rnd(700));
+
+/* ---------- rendering ---------- */
+function showHome(){
+  abortAll();G.mode=null;G.out=[false,false,false,false];
+  $('#homeBtn').hidden=true;$('#pauseBtn').hidden=true;$('#spdBtn').hidden=true;setPaused(false);
+  const fan=(a)=>`<div class="fan" aria-hidden="true">${a.map(c=>cardEl(c).outerHTML).join('')}</div>`;
+  $('#screen').innerHTML=`<div class="home">
+    <h2 class="hello">ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ ਜੀ!</h2>
+    <p class="sub">ਆਓ ਜੀ, ਪੱਤੇ ਖੇਡੀਏ। ਛੋਹ ਕੇ ਚੁਣੋ, ਜਾਂ ਮਾਈਕ ਦਬਾ ਕੇ ਬੋਲੋ।</p>
+    <div class="tiles">
+      <button class="tile" id="tB">${fan([{s:0,r:14},{s:1,r:12},{s:3,r:7}])}<span class="nm">ਭਾਬੀ</span><span class="ds">ਸਭ ਤੋਂ ਪਹਿਲਾਂ ਆਪਣੇ ਪੱਤੇ ਮੁਕਾਓ। ਆਖ਼ਰ ਤੱਕ ਜਿਸ ਕੋਲ ਪੱਤੇ ਰਹੇ, ਉਹ ਭਾਬੀ!</span><span class="vs">ਤੁਸੀਂ ਅਤੇ 3 ਕੰਪਿਊਟਰ ਖਿਡਾਰੀ</span></button>
+      <button class="tile b2" id="tR">${fan([{s:1,r:13},{s:0,r:14},{s:2,r:11}])}<span class="nm">ਰੰਗ</span><span class="ds">ਜੋੜੀ ਬਣਾ ਕੇ ਖੇਡੋ। ਰੰਗ ਦਾ ਪੱਤਾ ਹਰ ਪੱਤੇ ਨੂੰ ਕੱਟਦਾ ਹੈ।</span><span class="vs">ਤੁਸੀਂ + ਕੰਪਿਊਟਰ ਜੋੜੀਦਾਰ ਬਨਾਮ 2 ਕੰਪਿਊਟਰ</span></button>
+    </div>
+    <p class="hint-line" id="homeHint"></p></div>`;
+  $('#tB').onclick=()=>startGame('bhabhi');$('#tR').onclick=()=>startGame('rang');
+  updateVoiceUI();
+}
+function buildTable(){
+  $('#homeBtn').hidden=false;$('#pauseBtn').hidden=false;$('#spdBtn').hidden=false;
+  $('#screen').innerHTML=`<div class="table ${G.mode}">
+    <div class="seat s2" id="seat2"></div><div class="seat s1" id="seat1"></div>
+    <div class="center" id="center"><div class="info" id="info"></div>
+      <div class="slot p2"></div><div class="slot p1"></div><div class="slot p3"></div><div class="slot p0"></div></div>
+    <div class="seat s3" id="seat3"></div>
+    <div class="banner" id="banner" aria-live="polite"><span id="msg"></span><div class="picker" id="picker"></div></div>
+    <div class="hand" id="hand"></div>
+    <div class="log" id="log" aria-hidden="true"></div>
+    <div class="pauseov" id="pauseOv" hidden><div><h2>ਖੇਡ ਰੁਕੀ ਹੋਈ ਹੈ</h2><button class="big" id="resumeBtn">ਜਾਰੀ ਰੱਖੋ</button></div></div></div>`;
+  LOG.length=0;$('#resumeBtn').onclick=()=>setPaused(false);
+}
+function seatHTML(i){
+  const n=G.hands[i].length;const mate=G.mode==='rang'&&i===2;
+  const who=`<div class="av">${AV[i]}</div><div class="nm">${NAMES[i]}<small>ਕੰਪਿਊਟਰ</small></div>`;
+  const right=G.out[i]?`<span class="tag">ਬਚ ${fem(i)?'ਗਈ':'ਗਿਆ'}</span>`:`<div class="cnt"><b>${n}</b> ਪੱਤੇ</div>`;
+  return who+(mate?`<span class="tag">ਤੁਹਾਡੀ ਜੋੜੀਦਾਰ</span>`:'')+right;
+}
+function update(){
+  if(!$('.table'))return;
+  for(const i of [1,2,3]){const el=$('#seat'+i);el.className='seat s'+i+(G.turn===i&&!G.over?' on':'')+(G.out[i]?' done':'');el.innerHTML=seatHTML(i);}
+  for(let p=0;p<4;p++){const sl=$('.slot.p'+p);const t=G.trick.find(x=>x.seat===p);const want=t?String(cid(t.card)):'';
+    if(sl.dataset.c!==want){sl.dataset.c=want;sl.textContent='';if(t)sl.append(cardEl(t.card,'pop'));}}
+  const info=$('#info');const sw=SUITS;
+  if(G.mode==='rang'){
+    info.innerHTML=`<div class="chip">ਰੰਗ: ${G.trump===null?'—':`<span class="sym">${sw[G.trump].sym}</span> <b>${sw[G.trump].name}</b>`}</div>
+      <div class="chip">ਹੱਥ: ਅਸੀਂ <b>${G.tricks[0]}</b> · ਉਹ <b>${G.tricks[1]}</b></div>
+      <div class="chip">ਬਾਜ਼ੀਆਂ: ਅਸੀਂ <b>${G.tally.rang.me}</b> · ਉਹ <b>${G.tally.rang.them}</b></div>`;
+  }else{
+    info.innerHTML=(G.lead!==null?`<div class="chip">ਇਸ ਗੇੜ ਦਾ ਰੰਗ: <span class="sym">${sw[G.lead].sym}</span> <b>${sw[G.lead].name}</b></div>`:'')+
+      `<div class="chip">ਤੁਸੀਂ ਬਚੇ: <b>${G.tally.bhabhi.safe}</b> / ${G.tally.bhabhi.games}</div>`;
+  }
+  const banner=$('#banner');banner.classList.toggle('mine',G.mine);
+  $('#msg').textContent=pendingSuit?'ਆਪਣੇ ਪਹਿਲੇ ਪੰਜ ਪੱਤੇ ਦੇਖ ਕੇ ਰੰਗ ਚੁਣੋ':G.msg;
+  const pk=$('#picker');pk.textContent='';
+  if(pendingSuit){for(const s of [0,1,3,2]){const b=document.createElement('button');b.className=SUITS[s].red?'red':'';b.innerHTML=`<span class="sy">${SUITS[s].sym}</span>${SUITS[s].name}`;b.onclick=()=>chooseSuit(s);pk.append(b);}}
+  layoutHand();
+}
+function layoutHand(){
+  const h=$('#hand');if(!h)return;const mine=G.hands[0]||[];h.textContent='';
+  const W=h.clientWidth,H=h.clientHeight;if(!W)return;
+  const cap=matchMedia('(orientation:portrait)').matches?128:112;const cw=Math.max(54,Math.min(cap,Math.floor((H-34)/1.4)));const n=mine.length;
+  const step=n>1?Math.min(cw*.92,(W-cw)/(n-1)):0;const left0=Math.max(0,(W-(cw+step*Math.max(0,n-1)))/2);
+  h.style.setProperty('--cw',cw+'px');const legal=new Set(G.legal);
+  mine.forEach((c,i)=>{const e=cardEl(c);e.style.left=(left0+i*step)+'px';e.style.zIndex=i+1;
+    if(pendingCard){e.classList.add(legal.has(cid(c))?'ok':'no');if(G.hint&&G.hint.has(cid(c)))e.classList.add('hint');}
+    e.addEventListener('click',()=>onTap(c,e));h.append(e);});
+}
+let flashT=0;
+function onTap(c,e){
+  if(!pendingCard)return;
+  if(chooseCard(c))return;
+  e.classList.add('shake');setTimeout(()=>e.classList.remove('shake'),320);
+  const m=$('#msg');if(m){const old=m.textContent;m.textContent='ਇਹ ਪੱਤਾ ਹੁਣ ਨਹੀਂ ਪਾ ਸਕਦੇ';clearTimeout(flashT);flashT=setTimeout(()=>{if(m.textContent==='ਇਹ ਪੱਤਾ ਹੁਣ ਨਹੀਂ ਪਾ ਸਕਦੇ')m.textContent=old;},1600);}
+}
+addEventListener('resize',()=>layoutHand());addEventListener('orientationchange',()=>setTimeout(layoutHand,200));
+function showOverlay(title,text){
+  const o=document.createElement('div');o.className='overlay';
+  o.innerHTML=`<div class="box" role="dialog" aria-live="assertive"><h2></h2><p></p><div class="row"><button class="big" id="again">ਇੱਕ ਹੋਰ ਬਾਜ਼ੀ</button><button class="big alt" id="toHome">ਘਰ</button></div></div>`;
+  $('h2',o).textContent=title;$('p',o).textContent=text;$('#screen').append(o);
+  $('#again',o).onclick=()=>startGame(G.mode);$('#toHome',o).onclick=showHome;
+}
+
+/* ---------- games ---------- */
+function startGame(mode){
+  abortAll();G.mode=mode;G.hands=[[],[],[],[]];G.trick=[];G.turn=-1;G.msg='';G.mine=false;G.out=[false,false,false,false];G.lead=null;G.trump=null;G.tricks=[0,0];
+  buildTable();update();
+  (mode==='bhabhi'?runBhabhi():runRang()).catch(e=>{if(e!==ABORT)console.error(e);});
+}
+
+/* Bhabhi */
+function aiBhabhi(seat,idx,leadSuit,trick,remaining){
+  const hand=G.hands[seat];
+  if(idx===0){const m=Math.min(...hand.map(c=>c.r));const lows=hand.filter(c=>c.r<=m+1);return lows[rnd(lows.length)];}
+  const suited=hand.filter(c=>c.s===leadSuit).sort((a,b)=>a.r-b.r);
+  if(suited.length){
+    if(remaining===0)return suited[suited.length-1];
+    const curHigh=Math.max(...trick.filter(t=>t.card.s===leadSuit).map(t=>t.card.r));
+    const lower=suited.filter(c=>c.r<curHigh);
+    return lower.length?lower[lower.length-1]:suited[0];
+  }
+  return hand.slice().sort((a,b)=>b.r-a.r)[0];
+}
+async function runBhabhi(){
+  const deck=shuffle(shuffle(makeDeck()));
+  await announce('ਪੱਤੇ ਫੈਂਟ ਕੇ ਵੰਡ ਰਹੇ ਹਾਂ…',{speak:false});sfx.shuffle();await wait(1200);
+  deck.forEach((c,i)=>G.hands[i%4].push(c));G.hands.forEach(sortHand);
+  let leader=G.hands.findIndex(h=>h.some(c=>c.s===0&&c.r===14));let first=true;G.finished=[];
+  update();await wait(500);
+  await announce(leader===0?'ਹੁਕਮ ਦਾ ਇੱਕਾ ਤੁਹਾਡੇ ਕੋਲ ਹੈ। ਤੁਸੀਂ ਸ਼ੁਰੂ ਕਰੋ।':`ਹੁਕਮ ਦਾ ਇੱਕਾ ${NAMES[leader]} ਕੋਲ ਹੈ। ਉਹ ਸ਼ੁਰੂ ਕਰੇਗਾ।`.replace('ਉਹ ਸ਼ੁਰੂ ਕਰੇਗਾ',fem(leader)?'ਉਹ ਸ਼ੁਰੂ ਕਰੇਗੀ':'ਉਹ ਸ਼ੁਰੂ ਕਰੇਗਾ'));
+  for(;;){
+    const seats=[];for(let k=0;k<4;k++){const s=(leader+k)%4;if(G.hands[s].length)seats.push(s);}
+    G.trick=[];G.lead=null;let leadSuit=null,thulla=false;
+    for(let idx=0;idx<seats.length;idx++){
+      const s=seats[idx];G.turn=s;const hand=G.hands[s];
+      const follow=idx===0?[]:hand.filter(c=>c.s===leadSuit);
+      const legal=idx===0?(first?hand.filter(c=>c.s===0&&c.r===14):hand.slice()):(follow.length?follow:hand.slice());
+      let card;
+      if(s===0){
+        G.msg=idx===0?(first?'ਸ਼ੁਰੂ ਕਰੋ। ਹੁਕਮ ਦਾ ਇੱਕਾ ਪਾਓ।':'ਤੁਹਾਡੀ ਵਾਰੀ। ਕੋਈ ਵੀ ਪੱਤਾ ਪਾਓ।'):(follow.length?`ਤੁਹਾਡੀ ਵਾਰੀ। ${SUITS[leadSuit].name} ਦਾ ਪੱਤਾ ਪਾਓ।`:`ਇਸ ਰੰਗ ਦਾ ਪੱਤਾ ਨਹੀਂ ਹੈ। ਕੋਈ ਵੀ ਪੱਤਾ ਸੁੱਟੋ।`);
+        const p=askCard(legal);sfx.turn();if(V.canSpeak&&V.speakOn){V.say(G.msg);}card=await p;sfx.card(0);logMove(`ਤੁਸੀਂ: ${cname(card)}`);
+      }else{
+        G.msg=`${NAMES[s]} ਸੋਚ ${fem(s)?'ਰਹੀ':'ਰਿਹਾ'} ਹੈ…`;update();await thinking();
+        card=aiBhabhi(s,idx,leadSuit,G.trick,seats.length-1-idx);
+      }
+      G.hands[s]=hand.filter(c=>cid(c)!==cid(card));G.trick.push({seat:s,card});
+      if(idx===0){leadSuit=card.s;G.lead=card.s;}else if(card.s!==leadSuit)thulla=true;
+      G.msg=s===0?'':`${NAMES[s]} ਨੇ ${cname(card)} ਪਾਇਆ`;update();if(s!==0){sfx.card(s);logMove(`${NAMES[s]}: ${cname(card)}${(idx>0&&card.s!==leadSuit)?' (ਥੁੱਲਾ!)':''}`);}
+      if(s!==0){if(V.canSpeak&&V.speakOn)await announce(G.msg);else await wait(900);}
+      if(thulla)break;
+    }
+    first=false;
+    const followed=G.trick.filter(t=>t.card.s===leadSuit);
+    const hi=followed.reduce((a,b)=>b.card.r>a.card.r?b:a);let next=hi.seat;
+    await wait(1100);
+    if(thulla){
+      sfx.pick();logMove(hi.seat===0?'ਤੁਸੀਂ ਸਾਰੇ ਪੱਤੇ ਚੁੱਕੇ':`${NAMES[hi.seat]} ਨੇ ਸਾਰੇ ਪੱਤੇ ਚੁੱਕੇ`);
+      await announce(hi.seat===0?'ਤੁਹਾਨੂੰ ਸਾਰੇ ਪੱਤੇ ਚੁੱਕਣੇ ਪੈਣਗੇ!':`${NAMES[hi.seat]} ਨੂੰ ਸਾਰੇ ਪੱਤੇ ਚੁੱਕਣੇ ਪੈਣਗੇ!`);
+      await wait(900);G.hands[hi.seat].push(...G.trick.map(t=>t.card));sortHand(G.hands[hi.seat]);
+    }else{
+      sfx.clear();logMove('ਸਭ ਨੇ ਇੱਕੋ ਰੰਗ ਪਾਇਆ, ਪੱਤੇ ਬਾਹਰ');await announce('ਸਭ ਨੇ ਇੱਕੋ ਰੰਗ ਪਾਇਆ। ਇਹ ਪੱਤੇ ਬਾਹਰ।');await wait(900);
+      if(!G.hands[next].length){let k=1;while(!G.hands[(next+k)%4].length&&k<4)k++;next=(next+k)%4;}
+    }
+    G.trick=[];G.lead=null;update();
+    for(let s=0;s<4;s++)if(!G.hands[s].length&&!G.out[s]){G.out[s]=true;G.finished.push(s);update();sfx.win();logMove(s===0?'ਤੁਸੀਂ ਬਚ ਗਏ!':`${NAMES[s]} ਬਚ ${fem(s)?'ਗਈ':'ਗਿਆ'}`);
+      await announce(s===0?'ਵਾਹ ਜੀ ਵਾਹ! ਤੁਹਾਡੇ ਸਾਰੇ ਪੱਤੇ ਮੁੱਕ ਗਏ। ਤੁਸੀਂ ਬਚ ਗਏ!':`${NAMES[s]} ਦੇ ਪੱਤੇ ਮੁੱਕ ਗਏ। ਉਹ ਬਚ ${fem(s)?'ਗਈ':'ਗਿਆ'}।`);}
+    const alive=[0,1,2,3].filter(s=>G.hands[s].length);
+    if(alive.length<=1){
+      const loser=alive[0];G.tally.bhabhi.games++;if(loser!==0)G.tally.bhabhi.safe++;
+      G.turn=-1;G.over={loser};update();
+      const t=loser===undefined?'ਬਰਾਬਰ ਰਹੀ!':loser===0?'ਇਸ ਵਾਰ ਤੁਸੀਂ ਭਾਬੀ ਬਣ ਗਏ!':`${NAMES[loser]} ਭਾਬੀ ਬਣ ${fem(loser)?'ਗਈ':'ਗਿਆ'}!`;
+      const x=loser===0?'ਕੋਈ ਨਾ ਜੀ, ਇੱਕ ਹੋਰ ਬਾਜ਼ੀ ਲਾਈਏ?':'ਵਾਹ ਜੀ ਵਾਹ! ਇੱਕ ਹੋਰ ਬਾਜ਼ੀ?';
+      showOverlay(t,x);if(V.canSpeak&&V.speakOn)V.say(t+' '+x);return;
+    }
+    leader=next;
+  }
+}
+
+/* Court Piece (Rang) */
+const sc=(c,lead,trump)=>c.s===trump?100+c.r:(c.s===lead?c.r:0);
+function trickWinner(trick,lead,trump){return trick.reduce((a,b)=>sc(b.card,lead,trump)>sc(a.card,lead,trump)?b:a);}
+function aiTrump(h){const w=[0,0,0,0];h.forEach(c=>w[c.s]+=c.r+3);let b=0;for(let s=1;s<4;s++)if(w[s]>w[b])b=s;return b;}
+function aiRang(seat,legal,trick,lead,trump){
+  const asc=a=>a.slice().sort((x,y)=>(x.s===trump?100:0)+x.r-((y.s===trump?100:0)+y.r));
+  if(!trick.length){
+    const nt=legal.filter(c=>c.s!==trump);const aces=nt.filter(c=>c.r===14);
+    if(aces.length)return aces[rnd(aces.length)];
+    if(nt.length)return asc(nt)[0];
+    return asc(legal)[legal.length-1];
+  }
+  const win=trickWinner(trick,lead,trump);const ws=sc(win.card,lead,trump);
+  const mateWinning=win.seat%2===seat%2;
+  const lowest=asc(legal);const lowNT=lowest.filter(c=>c.s!==trump);
+  if(mateWinning)return lowNT.length?lowNT[0]:lowest[0];
+  const beats=legal.filter(c=>sc(c,lead,trump)>ws).sort((a,b)=>sc(a,lead,trump)-sc(b,lead,trump));
+  if(beats.length)return beats[0];
+  return lowNT.length?lowNT[0]:lowest[0];
+}
+async function runRang(){
+  const deck=shuffle(shuffle(makeDeck()));const ch=G.chooser;
+  await announce('ਪੱਤੇ ਫੈਂਟ ਕੇ ਵੰਡ ਰਹੇ ਹਾਂ…',{speak:false});sfx.shuffle();await wait(1200);
+  for(let r=0;r<5;r++)for(let s=0;s<4;s++)G.hands[s].push(deck.pop());
+  G.hands.forEach(sortHand);G.turn=ch;update();await wait(500);
+  let trump;
+  if(ch===0){G.msg='';const p=askSuit();if(V.canSpeak&&V.speakOn)V.say('ਆਪਣੇ ਪਹਿਲੇ ਪੰਜ ਪੱਤੇ ਦੇਖ ਕੇ ਰੰਗ ਚੁਣੋ।');trump=await p;}
+  else{G.msg=`${NAMES[ch]} ਰੰਗ ਚੁਣ ${fem(ch)?'ਰਹੀ':'ਰਿਹਾ'} ਹੈ…`;update();await wait(1500);trump=aiTrump(G.hands[ch]);}
+  G.trump=trump;
+  await announce(ch===0?`ਤੁਸੀਂ ${SUITS[trump].name} ਰੰਗ ਚੁਣਿਆ।`:`${NAMES[ch]} ਨੇ ${SUITS[trump].name} ਰੰਗ ਚੁਣਿਆ।`);
+  for(let r=0;r<8;r++)for(let s=0;s<4;s++)G.hands[s].push(deck.pop());
+  G.hands.forEach(sortHand);update();await wait(500);
+  let leader=ch;
+  for(let t=0;t<13;t++){
+    G.trick=[];let lead=null;
+    for(let k=0;k<4;k++){
+      const s=(leader+k)%4;G.turn=s;const hand=G.hands[s];
+      const follow=lead===null?[]:hand.filter(c=>c.s===lead);const legal=follow.length?follow:hand.slice();
+      let card;
+      if(s===0){
+        G.msg=lead===null?'ਤੁਹਾਡੀ ਵਾਰੀ। ਕੋਈ ਵੀ ਪੱਤਾ ਪਾਓ।':follow.length?`ਤੁਹਾਡੀ ਵਾਰੀ। ${SUITS[lead].name} ਦਾ ਪੱਤਾ ਪਾਓ।`:(hand.some(c=>c.s===trump)?`ਇਸ ਰੰਗ ਦਾ ਪੱਤਾ ਨਹੀਂ। ${SUITS[trump].name} ਨਾਲ ਕੱਟੋ ਜਾਂ ਕੋਈ ਵੀ ਪੱਤਾ ਸੁੱਟੋ।`:'ਇਸ ਰੰਗ ਦਾ ਪੱਤਾ ਨਹੀਂ। ਕੋਈ ਵੀ ਪੱਤਾ ਸੁੱਟੋ।');
+        const p=askCard(legal);sfx.turn();if(V.canSpeak&&V.speakOn)V.say(G.msg);card=await p;sfx.card(0);logMove(`ਤੁਸੀਂ: ${cname(card)}`);
+      }else{
+        G.msg=`${NAMES[s]} ਸੋਚ ${fem(s)?'ਰਹੀ':'ਰਿਹਾ'} ਹੈ…`;update();await thinking();
+        card=aiRang(s,legal,G.trick,lead,trump);
+      }
+      G.hands[s]=hand.filter(c=>cid(c)!==cid(card));G.trick.push({seat:s,card});if(lead===null)lead=card.s;
+      G.msg=s===0?'':`${NAMES[s]} ਨੇ ${cname(card)} ਪਾਇਆ`;update();if(s!==0){sfx.card(s);logMove(`${NAMES[s]}: ${cname(card)}`);}
+      if(s!==0){if(V.canSpeak&&V.speakOn)await announce(G.msg);else await wait(900);}
+    }
+    const w=trickWinner(G.trick,lead,trump);G.tricks[w.seat%2]++;leader=w.seat;G.turn=w.seat;
+    await wait(1100);sfx.clear();logMove(w.seat===0?'ਹੱਥ ਤੁਹਾਡਾ':`ਹੱਥ ${NAMES[w.seat]} ਦਾ`);
+    await announce(w.seat%2===0?(w.seat===0?'ਇਹ ਹੱਥ ਤੁਹਾਡਾ!':'ਇਹ ਹੱਥ ਸਾਡਾ!'):'ਇਹ ਹੱਥ ਉਹਨਾਂ ਦਾ।',{speak:w.seat%2===0&&t%3===0});
+    await wait(900);G.trick=[];update();
+  }
+  const mine=G.tricks[0],theirs=G.tricks[1];
+  if(mine>=7)G.tally.rang.me++;else G.tally.rang.them++;
+  G.chooser=(G.chooser+1)%4;G.turn=-1;G.over=true;update();
+  const kot=mine===13||theirs===13;
+  const t=mine>=7?(kot?'ਕੋਟ! ਤੁਹਾਡੀ ਜੋੜੀ ਨੇ ਸਾਰੇ ਹੱਥ ਜਿੱਤੇ!':'ਵਾਹ ਜੀ ਵਾਹ! ਤੁਹਾਡੀ ਜੋੜੀ ਜਿੱਤ ਗਈ!'):(kot?'ਕੋਟ! ਇਸ ਵਾਰ ਉਹ ਸਾਰੇ ਹੱਥ ਜਿੱਤ ਗਏ।':'ਇਸ ਵਾਰ ਉਹਨਾਂ ਦੀ ਜੋੜੀ ਜਿੱਤ ਗਈ।');
+  const x=`ਹੱਥ: ਅਸੀਂ ${mine}, ਉਹ ${theirs}। ਇੱਕ ਹੋਰ ਬਾਜ਼ੀ ਲਾਈਏ?`;
+  showOverlay(t,x);if(V.canSpeak&&V.speakOn)V.say(t+' '+x);
+}
+
+/* ---------- voice ---------- */
+const V={mode:null,dict:null,tts:null,rec:null,want:false,listening:false,paused:false,speakOn:true,canSpeak:false,ttsKind:null,voice:null,nativeBad:false};
+const SRc=window.SpeechRecognition||window.webkitSpeechRecognition;
+function norm(s){return String(s).normalize('NFD').toLowerCase().replace(/[\u0A01\u0A02\u0A03\u0A3C\u0A70\u0A71]/g,'').replace(/[੦-੯]/g,d=>'੦੧੨੩੪੫੬੭੮੯'.indexOf(d)).replace(/[.,!?।"'“”‘’]/g,' ').replace(/\s+/g,' ').trim();}
+const mk=o=>Object.entries(o).flatMap(([k,a])=>a.map(w=>[norm(w),+k]));
+const RANKW=mk({14:['ਇੱਕਾ','ਇੱਕ','ਏਕਾ','ਏਸ','ਇਕਾ','ace','ikka','ekka'],13:['ਬਾਦਸ਼ਾਹ','ਬਾਦਸ਼ਾਹ','ਸ਼ਾਹ','ਕਿੰਗ','king','badshah','badsha'],12:['ਬੇਗਮ','ਬੇਗ਼ਮ','ਰਾਣੀ','ਕੁਈਨ','ਕੁਇਨ','queen','begam','rani'],11:['ਗੁਲਾਮ','ਗ਼ੁਲਾਮ','ਜੈਕ','jack','gulam','ghulam'],
+ 10:['ਦਹਲਾ','ਦੱਹਲਾ','ਦਸ','ਟੈਨ','ten','dahla','das'],9:['ਨਹਲਾ','ਨੌਂ','ਨੌ','ਨਾਈਨ','nine','nahla','nau'],8:['ਅੱਠਾ','ਅੱਠ','ਏਟ','eight','attha'],7:['ਸੱਤਾ','ਸੱਤ','ਸੈਵਨ','seven','satta'],6:['ਛੱਕਾ','ਛੇ','ਛੀ','ਸਿਕਸ','six','chhakka','chakka'],
+ 5:['ਪੰਜਾ','ਪੰਜ','ਫਾਈਵ','five','panja'],4:['ਚੌਕਾ','ਚਾਰ','ਫੋਰ','four','chauka'],3:['ਤਿੱਕਾ','ਤਿੰਨ','ਤੀਨ','ਥ੍ਰੀ','three','tikka'],2:['ਦੁੱਕੀ','ਦੁੱਕਾ','ਦੂਆ','ਦੋ','ਟੂ','two','dukki']});
+const SUITW=mk({0:['ਹੁਕਮ','ਇਸਕਪਨ','ਸਪੇਡ','ਸਪੇਡਸ','spade','spades','hukam','hukum'],1:['ਪਾਨ','ਲਾਲ ਪਾਨ','ਦਿਲ','ਹਾਰਟ','heart','hearts','paan','pan'],2:['ਇੱਟ','ਈਟ','ਡਾਇਮੰਡ','ਚੌਕਟ','diamond','diamonds','eent','int'],3:['ਚਿੜੀ','ਚਿੱੜੀ','ਚਿੜ','ਕਲੱਬ','ਫੁੱਲ','club','clubs','chidi','chiri']});
+const HIGHW=['ਵੱਡਾ','ਸਭ ਤੋਂ ਵੱਡਾ','biggest','highest','high','big'].map(norm),LOWW=['ਛੋਟਾ','ਸਭ ਤੋਂ ਛੋਟਾ','smallest','lowest','low','small'].map(norm);
+const HOMEW=['ਘਰ','ਵਾਪਸ','ghar','home','back'].map(norm),AGAINW=['ਇੱਕ ਹੋਰ','ਹੋਰ','ਫਿਰ','ਨਵੀਂ','ਦੁਬਾਰਾ','again','new'].map(norm);
+const PAUSEW=['ਰੁਕੋ','ਰੁੱਕੋ','ਠਹਿਰੋ','ਰੋਕੋ','pause','stop','ruko'].map(norm),RESUMEW=['ਜਾਰੀ','ਚਲਾਓ','ਸ਼ੁਰੂ','ਚੱਲੋ','resume','continue','play','chalo'].map(norm);
+const BHW=['ਭਾਬੀ','ਭਾਭੀ','bhabhi','bhabi','thulla','ਥੁੱਲਾ'].map(norm),RGW=['ਰੰਗ','ਕੋਟ','ਕੋਰਟ','rang','court'].map(norm);
+const best=(list,t)=>{let b=null,l=0;for(const [w,v] of list)if(w&&t.includes(w)&&w.length>l){b=v;l=w.length;}return b;};
+const has=(arr,t)=>arr.some(w=>w&&t.includes(w));
+function parseCard(t){
+  let r=best(RANKW,t);const m=t.match(/(?:^|\s)(10|[2-9])(?:\s|$)/);if(m)r=+m[1];
+  return{r,s:best(SUITW,t),hi:has(HIGHW,t),lo:has(LOWW,t)};
+}
+function interpret(t){
+  if(!t)return false;
+  if(!G.mode){if(has(BHW,t)){startGame('bhabhi');return true;}if(has(RGW,t)){startGame('rang');return true;}return false;}
+  if(has(PAUSEW,t)){setPaused(true);return true;}
+  if(paused){if(has(RESUMEW,t)){setPaused(false);return true;}return false;}
+  if(has(HOMEW,t)){showHome();return true;}
+  if(G.over){if(has(AGAINW,t)){startGame(G.mode);return true;}return false;}
+  if(pendingSuit){const s=best(SUITW,t);if(s!==null){chooseSuit(s);return true;}return false;}
+  if(pendingCard){
+    const q=parseCard(t);if(q.r===null&&q.s===null&&!q.hi&&!q.lo)return false;
+    let c=pendingCard.legal.filter(x=>(q.r===null||x.r===q.r)&&(q.s===null||x.s===q.s));
+    if(q.hi||q.lo){if(c.length){const k=c.map(x=>x.r);const v=q.hi?Math.max(...k):Math.min(...k);c=c.filter(x=>x.r===v);}}
+    if(c.length===1){chooseCard(c[0]);return true;}
+    if(c.length>1){G.hint=new Set(c.map(cid));update();V.say('ਕਿਹੜਾ ਪੱਤਾ? ਰੰਗ ਵੀ ਦੱਸੋ।');return true;}
+    V.say('ਇਹ ਪੱਤਾ ਤੁਹਾਡੇ ਕੋਲ ਨਹੀਂ, ਜਾਂ ਹੁਣ ਨਹੀਂ ਪਾ ਸਕਦੇ।');return true;
+  }
+  return false;
+}
+function handleSpeech(alts){
+  const list=alts.filter(Boolean);if(!list.length)return;
+  const h=$('#heard');let ok=false;for(const a of list){if(interpret(norm(a))){ok=true;h.textContent='ਸੁਣਿਆ: “'+a+'”';break;}}
+  if(!ok)h.textContent='ਸਮਝ ਨਹੀਂ ਆਇਆ: “'+list[0]+'”';
+}
+function pickVoice(){try{return speechSynthesis.getVoices().find(v=>/^pa/i.test(v.lang))||null;}catch(e){return null;}}
+function refreshTTS(){
+  V.voice=pickVoice();
+  V.hasClips=!!(window.CLIPS&&Object.keys(window.CLIPS).length);
+  V.ttsKind=V.voice?'native':(V.tts?'claude':null);V.canSpeak=!!V.ttsKind||V.hasClips;updateVoiceUI();
+}
+function pauseRec(){if(V.mode==='native'&&V.rec&&V.want&&V.listening){V.paused=true;try{V.rec.stop();}catch(e){}}return()=>{if(V.paused){V.paused=false;if(V.want)startRec();}};}
+const CLIP_RATE=1.2;
+function playClip(file){return new Promise(res=>{try{const a=new Audio('clips/'+file);V.cur=a;a.preservesPitch=true;a.playbackRate=CLIP_RATE;
+  const done=()=>{if(V.cur===a)V.cur=null;res();};a.onended=a.onerror=done;a.play().catch(done);setTimeout(done,15000);}catch(e){res();}});}
+V.say=async function(text){
+  if(!V.canSpeak)return;
+  if(V.hasClips&&window.CLIPS[text]){const resume=pauseRec();await playClip(window.CLIPS[text]);resume();return;}
+  if(V.hasClips)console.warn('noclip:',text);
+  if(!V.ttsKind)return;
+  if(V.mode==='dict'&&V.listening&&V.ttsKind==='claude')return;
+  const resume=pauseRec();
+  try{
+    if(V.ttsKind==='native'){await new Promise(res=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='pa-IN';u.voice=V.voice;u.rate=.88;u.onend=u.onerror=()=>res();speechSynthesis.speak(u);}catch(e){res();}setTimeout(res,9000);});}
+    else if(V.ttsKind==='claude'){await Promise.race([V.tts.speak(text,{language:'pa'}),new Promise(r=>setTimeout(r,9000))]);}
+  }catch(e){}
+  resume();
+};
+function startRec(){
+  if(!SRc||V.nativeBad)return;
+  try{
+    if(!V.rec){const r=new SRc();r.lang='pa-IN';r.continuous=true;r.interimResults=false;r.maxAlternatives=3;
+      r.onstart=()=>{V.listening=true;updateVoiceUI();};
+      r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)handleSpeech([...e.results[i]].map(a=>a.transcript));}};
+      r.onerror=e=>{const m={'no-speech':'ਕੁਝ ਸੁਣਾਈ ਨਹੀਂ ਦਿੱਤਾ। ਫਿਰ ਬੋਲੋ।','network':'ਇੰਟਰਨੈੱਟ ਚਾਹੀਦਾ ਹੈ — ਆਵਾਜ਼ ਪਛਾਣ ਆਨਲਾਈਨ ਚੱਲਦੀ ਹੈ।','language-not-supported':'ਇਸ ਡੀਵਾਈਸ ਤੇ ਪੰਜਾਬੀ ਆਵਾਜ਼ ਪਛਾਣ ਨਹੀਂ।'};if(m[e.error]&&$('#heard'))$('#heard').textContent=m[e.error];if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){V.nativeBad=true;V.want=false;V.mode=null;$('#heard').textContent='ਮਾਈਕ ਦੀ ਇਜਾਜ਼ਤ ਨਹੀਂ ਮਿਲੀ। ਐਡਰੈੱਸ ਬਾਰ ਦੇ ਤਾਲੇ ਤੇ ਛੋਹ ਕੇ ਮਾਈਕ ਚਾਲੂ ਕਰੋ, ਫਿਰ ਪੇਜ ਮੁੜ ਖੋਲ੍ਹੋ।';updateVoiceUI();}};
+      r.onend=()=>{V.listening=false;updateVoiceUI();if(V.want&&!V.paused&&!V.nativeBad)setTimeout(()=>{if(V.want&&!V.paused)startRec();},250);};
+      V.rec=r;}
+    V.rec.start();
+  }catch(e){setTimeout(()=>{if(V.want&&!V.paused&&!V.listening)startRec();},500);}
+}
+function toggleMic(){
+  if(location.protocol==='file:'&&V.mode==='native'){$('#heard').textContent='ਫ਼ਾਈਲ ਵਜੋਂ ਖੋਲ੍ਹੀ ਹੋਣ ਕਰਕੇ ਮਾਈਕ ਨਹੀਂ ਚੱਲੇਗਾ। ਵੈੱਬਸਾਈਟ (https) ਤੋਂ ਖੋਲ੍ਹੋ।';}
+  if(!V.mode){$('#heard').textContent='ਇਸ ਡੀਵਾਈਸ ਤੇ ਆਵਾਜ਼ ਨਹੀਂ ਚੱਲ ਰਹੀ। ਛੋਹ ਕੇ ਖੇਡੋ।';return;}
+  if(V.want){V.want=false;if(V.mode==='native'){try{V.rec&&V.rec.stop();}catch(e){}}else{V.dict.stop().catch(()=>{});}updateVoiceUI();return;}
+  V.want=true;
+  if(V.mode==='native')startRec();
+  else{V.dict.start().catch(e=>{V.want=false;updateVoiceUI();$('#heard').textContent=(e&&e.code==='not_granted')?'ਮਾਈਕ ਦੀ ਇਜਾਜ਼ਤ ਨਹੀਂ ਮਿਲੀ।':'ਮਾਈਕ ਸ਼ੁਰੂ ਨਹੀਂ ਹੋਇਆ।';});}
+  updateVoiceUI();
+}
+function updateVoiceUI(){
+  const mic=$('#mic'),spk=$('#spk');if(!mic)return;
+  mic.className='ibtn'+(V.want&&V.listening?' live':V.want?' on':(V.mode?'':' off'));
+  $('#micTxt').textContent=V.want?(V.listening?'ਸੁਣ ਰਿਹਾ ਹਾਂ':'ਸ਼ੁਰੂ…'):'ਬੋਲੋ';
+  spk.hidden=!V.canSpeak;spk.classList.toggle('on',V.speakOn);
+  const hh=$('#homeHint');
+  if(hh)hh.textContent=V.mode?(V.mode==='dict'?'ਬੋਲਣ ਲਈ ਮਾਈਕ ਦਬਾਓ ਤੇ ਕਹੋ: “ਭਾਬੀ” ਜਾਂ “ਰੰਗ”। ਖੇਡ ਵਿੱਚ ਕਹੋ: “ਸੱਤਾ ਹੁਕਮ”।':'ਮਾਈਕ ਦਬਾਓ ਤੇ ਬੋਲਦੇ ਰਹੋ। ਕਹੋ: “ਭਾਬੀ” ਜਾਂ “ਰੰਗ”। ਖੇਡ ਵਿੱਚ ਕਹੋ: “ਸੱਤਾ ਹੁਕਮ”, “ਬਾਦਸ਼ਾਹ ਪਾਨ”।'):'ਇਸ ਡੀਵਾਈਸ ਤੇ ਆਵਾਜ਼ ਨਹੀਂ ਚੱਲੇਗੀ, ਪੱਤਿਆਂ ਨੂੰ ਛੋਹ ਕੇ ਖੇਡੋ।';
+}
+async function initVoice(){
+  const inClaude=typeof window.claude?.use==='function';
+  if(inClaude){
+    try{V.dict=await window.claude.use('dictation');}catch(e){}
+    try{V.tts=await window.claude.use('tts');}catch(e){}
+  }
+  if(V.dict){
+    V.mode='dict';
+    V.dict.onFinal(({text})=>handleSpeech([text]));
+    V.dict.onState(({state})=>{V.listening=state==='listening';if(state==='idle')V.want=false;updateVoiceUI();});
+  }else if(SRc)V.mode='native';
+  if('speechSynthesis' in window){try{speechSynthesis.onvoiceschanged=refreshTTS;}catch(e){}}
+  refreshTTS();
+}
+
+$('#pauseBtn').onclick=()=>setPaused(!paused);
+$('#spdBtn').onclick=()=>{slow=!slow;$('#spdTxt').textContent=slow?'ਹੌਲੀ':'ਤੇਜ਼';};
+$('#homeBtn').onclick=showHome;
+$('#mic').onclick=toggleMic;
+$('#spk').onclick=()=>{V.speakOn=!V.speakOn;if(!V.speakOn){try{speechSynthesis.cancel();}catch(e){}try{V.cur&&V.cur.pause();}catch(e){}}updateVoiceUI();};
+if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+showHome();
+initVoice();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+.elevenlabs-key
+*.key
+.env*
+voice-samples/
+.DS_Store
